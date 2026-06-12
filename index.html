@@ -185,6 +185,7 @@
 const SHEET_URL = 'https://script.google.com/macros/s/AKfycbw0dd3y9Bcp85bXPNd0Ja8MCrCOpjxg_FDHpwf21jhn5zsktDUT7FIpBGlFujJYqynamA/exec';
 
 let punchedIn = false;
+let isPunching = false;
 let todayLog = [];
 let workerName = localStorage.getItem('workerName') || '';
 
@@ -210,6 +211,8 @@ function init() {
     localStorage.setItem('todayLog', '[]');
   }
   renderLog();
+  // Try to sync any pending punches on load
+  syncPending();
 }
 
 function updateClock() {
@@ -252,6 +255,8 @@ function updateBtn() {
 
 function punch() {
   if (!workerName) { showToast('Set your name first'); editName(); return; }
+  if (isPunching) return;
+  isPunching = true;
   const btn = document.getElementById('punchBtn');
   btn.disabled = true;
   btn.textContent = 'Getting location…';
@@ -274,7 +279,7 @@ function submitPunch(lat, lng) {
   const dateStr = now.toLocaleDateString('en-IN', { day: '2-digit', month: '2-digit', year: 'numeric' });
   const hasLocation = lat !== null && lng !== null && lat !== 0 && lng !== 0;
   const locStr = hasLocation ? `${lat.toFixed(5)}, ${lng.toFixed(5)}` : 'unavailable';
-  const mapsLink = hasLocation ? `https://maps.google.com/?q=${lat},${lng}` : '';
+  const mapsLink = hasLocation ? `https://www.google.com/maps?q=${lat},${lng}` : '';
 
   const entry = { type, time: timeStr, date: dateStr, lat, lng, loc: locStr };
   todayLog.push(entry);
@@ -288,9 +293,10 @@ function submitPunch(lat, lng) {
   lastEl.textContent = `${type === 'IN' ? 'Punched in' : 'Punched out'} at ${timeStr}`;
   lastEl.className = 'status-value ' + (type === 'IN' ? 'green' : 'red');
 
-  sendToSheet({ name: workerName, type, date: dateStr, time: timeStr, lat: lat || '', lng: lng || '', maps: mapsLink });
+  queueAndSync({ name: workerName, type, date: dateStr, time: timeStr, lat: lat || '', lng: lng || '', maps: mapsLink });
 
   showToast(type === 'IN' ? 'Punched in ✓' : 'Punched out ✓');
+  isPunching = false;
   document.getElementById('punchBtn').disabled = false;
 }
 
@@ -311,45 +317,47 @@ function renderLog() {
   `).join('');
 }
 
-function sendToSheet(data) {
-  if (SHEET_URL === 'YOUR_GOOGLE_APPS_SCRIPT_URL_HERE') return;
-  queueAndSync(data);
-}
+// --- Sync queue ---
+let isSyncing = false;
 
 function queueAndSync(data) {
-  // Add to pending queue in localStorage
   const pending = JSON.parse(localStorage.getItem('pendingPunches') || '[]');
-  if (data) {
-    pending.push(data);
-    localStorage.setItem('pendingPunches', JSON.stringify(pending));
-  }
+  pending.push(data);
+  localStorage.setItem('pendingPunches', JSON.stringify(pending));
   syncPending();
 }
 
 function syncPending() {
+  if (isSyncing) return;
   const pending = JSON.parse(localStorage.getItem('pendingPunches') || '[]');
   if (pending.length === 0) return;
+  isSyncing = true;
 
-  // Try to send oldest entry first
   const entry = pending[0];
-  fetch(SHEET_URL, {
-    method: 'POST',
-    mode: 'no-cors',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(entry)
-  }).then(() => {
-    // Success — remove from queue and try next
-    const updated = JSON.parse(localStorage.getItem('pendingPunches') || '[]');
-    updated.shift();
-    localStorage.setItem('pendingPunches', JSON.stringify(updated));
-    if (updated.length > 0) syncPending();
-    else showToast('Synced ✓');
-  }).catch(() => {
-    // Failed — will retry when online
+  // Use GET with query params — works reliably with no-cors
+  const params = new URLSearchParams({
+    name: entry.name,
+    type: entry.type,
+    date: entry.date,
+    time: entry.time,
+    lat: entry.lat,
+    lng: entry.lng,
+    maps: entry.maps
   });
+
+  fetch(`${SHEET_URL}?${params.toString()}`, { method: 'GET', mode: 'no-cors' })
+    .then(() => {
+      const updated = JSON.parse(localStorage.getItem('pendingPunches') || '[]');
+      updated.shift();
+      localStorage.setItem('pendingPunches', JSON.stringify(updated));
+      isSyncing = false;
+      if (updated.length > 0) syncPending();
+    })
+    .catch(() => {
+      isSyncing = false;
+    });
 }
 
-// Retry whenever connection returns
 window.addEventListener('online', () => {
   const pending = JSON.parse(localStorage.getItem('pendingPunches') || '[]');
   if (pending.length > 0) {
