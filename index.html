@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>Attendance</title>
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#ffffff">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    background: #f5f5f0;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 2rem 1.25rem;
+    color: #1a1a1a;
+  }
+  h1 { font-size: 1.1rem; font-weight: 500; color: #555; margin-bottom: 2rem; letter-spacing: 0.02em; }
+  .card {
+    background: #fff;
+    border-radius: 16px;
+    border: 0.5px solid rgba(0,0,0,0.1);
+    padding: 1.5rem;
+    width: 100%;
+    max-width: 360px;
+    margin-bottom: 1rem;
+  }
+  .name-section label { font-size: 13px; color: #888; display: block; margin-bottom: 6px; }
+  .name-display {
+    font-size: 1.3rem;
+    font-weight: 500;
+    color: #1a1a1a;
+    padding: 8px 0;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .name-display span.edit-hint { font-size: 12px; color: #bbb; font-weight: 400; }
+  .name-input-wrap { display: none; margin-top: 8px; }
+  .name-input-wrap input {
+    width: 100%;
+    font-size: 1.1rem;
+    padding: 10px 12px;
+    border: 1px solid #ddd;
+    border-radius: 10px;
+    outline: none;
+    font-family: inherit;
+    color: #1a1a1a;
+  }
+  .name-input-wrap input:focus { border-color: #999; }
+  .name-input-wrap button {
+    margin-top: 8px;
+    width: 100%;
+    padding: 10px;
+    background: #1a1a1a;
+    color: #fff;
+    border: none;
+    border-radius: 10px;
+    font-size: 14px;
+    cursor: pointer;
+    font-family: inherit;
+  }
+  .time-display {
+    text-align: center;
+    padding: 1rem 0 0.5rem;
+  }
+  .time-display .time { font-size: 2.8rem; font-weight: 300; letter-spacing: -1px; color: #1a1a1a; }
+  .time-display .date { font-size: 13px; color: #999; margin-top: 4px; }
+  .punch-btn {
+    width: 100%;
+    max-width: 360px;
+    padding: 1.1rem;
+    font-size: 1.1rem;
+    font-weight: 500;
+    border: none;
+    border-radius: 14px;
+    cursor: pointer;
+    font-family: inherit;
+    letter-spacing: 0.02em;
+    transition: opacity 0.15s, transform 0.1s;
+    margin-bottom: 1rem;
+  }
+  .punch-btn:active { transform: scale(0.98); opacity: 0.85; }
+  .punch-btn.in { background: #1a7a4a; color: #fff; }
+  .punch-btn.out { background: #c0392b; color: #fff; }
+  .punch-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .status-card {
+    width: 100%;
+    max-width: 360px;
+    background: #fff;
+    border-radius: 16px;
+    border: 0.5px solid rgba(0,0,0,0.1);
+    padding: 1.25rem 1.5rem;
+    margin-bottom: 1rem;
+  }
+  .status-label { font-size: 12px; color: #aaa; margin-bottom: 4px; }
+  .status-value { font-size: 14px; color: #333; }
+  .status-value.green { color: #1a7a4a; font-weight: 500; }
+  .status-value.red { color: #c0392b; font-weight: 500; }
+  .log-card {
+    width: 100%;
+    max-width: 360px;
+    background: #fff;
+    border-radius: 16px;
+    border: 0.5px solid rgba(0,0,0,0.1);
+    padding: 1.25rem 1.5rem;
+  }
+  .log-card h3 { font-size: 12px; color: #aaa; margin-bottom: 12px; text-transform: uppercase; letter-spacing: 0.06em; }
+  .log-entry {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 8px 0;
+    border-bottom: 0.5px solid #f0f0f0;
+    font-size: 13px;
+  }
+  .log-entry:last-child { border-bottom: none; }
+  .log-entry .log-type { font-weight: 500; }
+  .log-entry .log-type.in { color: #1a7a4a; }
+  .log-entry .log-type.out { color: #c0392b; }
+  .log-entry .log-time { color: #555; }
+  .log-entry .log-loc { color: #aaa; font-size: 11px; }
+  .toast {
+    position: fixed;
+    bottom: 2rem;
+    left: 50%;
+    transform: translateX(-50%);
+    background: #1a1a1a;
+    color: #fff;
+    padding: 10px 20px;
+    border-radius: 20px;
+    font-size: 13px;
+    opacity: 0;
+    transition: opacity 0.3s;
+    pointer-events: none;
+    white-space: nowrap;
+    z-index: 100;
+  }
+  .toast.show { opacity: 1; }
+  .empty-log { font-size: 13px; color: #ccc; text-align: center; padding: 1rem 0; }
+</style>
+</head>
+<body>
+
+<h1>Attendance</h1>
+
+<div class="card name-section">
+  <label>Worker name</label>
+  <div class="name-display" id="nameDisplay" onclick="editName()">
+    <span id="nameText">—</span>
+    <span class="edit-hint">tap to edit</span>
+  </div>
+  <div class="name-input-wrap" id="nameInputWrap">
+    <input type="text" id="nameInput" placeholder="Enter your name" autocomplete="off" />
+    <button onclick="saveName()">Save name</button>
+  </div>
+</div>
+
+<div class="card time-display">
+  <div class="time" id="clock">--:--</div>
+  <div class="date" id="dateDisplay">—</div>
+</div>
+
+<button class="punch-btn in" id="punchBtn" onclick="punch()">Punch In</button>
+
+<div class="status-card">
+  <div class="status-label">Last action</div>
+  <div class="status-value" id="lastAction">No punches yet today</div>
+</div>
+
+<div class="log-card">
+  <h3>Today's log</h3>
+  <div id="logList"><div class="empty-log">No entries yet</div></div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const SHEET_URL = 'https://script.google.com/macros/s/AKfycbw0dd3y9Bcp85bXPNd0Ja8MCrCOpjxg_FDHpwf21jhn5zsktDUT7FIpBGlFujJYqynamA/exec';
+
+let punchedIn = false;
+let todayLog = [];
+let workerName = localStorage.getItem('workerName') || '';
+
+function init() {
+  if (workerName) {
+    document.getElementById('nameText').textContent = workerName;
+  } else {
+    editName();
+  }
+  updateClock();
+  setInterval(updateClock, 1000);
+  const saved = JSON.parse(localStorage.getItem('todayLog') || '[]');
+  const today = new Date().toDateString();
+  if (localStorage.getItem('logDate') === today) {
+    todayLog = saved;
+    if (todayLog.length > 0) {
+      const last = todayLog[todayLog.length - 1];
+      punchedIn = last.type === 'IN';
+      updateBtn();
+    }
+  } else {
+    localStorage.setItem('logDate', today);
+    localStorage.setItem('todayLog', '[]');
+  }
+  renderLog();
+}
+
+function updateClock() {
+  const now = new Date();
+  document.getElementById('clock').textContent =
+    now.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true });
+  document.getElementById('dateDisplay').textContent =
+    now.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+}
+
+function editName() {
+  document.getElementById('nameInputWrap').style.display = 'block';
+  document.getElementById('nameInput').value = workerName;
+  document.getElementById('nameInput').focus();
+}
+
+function saveName() {
+  const val = document.getElementById('nameInput').value.trim();
+  if (!val) { showToast('Please enter your name'); return; }
+  workerName = val;
+  localStorage.setItem('workerName', val);
+  document.getElementById('nameText').textContent = val;
+  document.getElementById('nameInputWrap').style.display = 'none';
+}
+
+document.getElementById('nameInput').addEventListener('keydown', e => {
+  if (e.key === 'Enter') saveName();
+});
+
+function updateBtn() {
+  const btn = document.getElementById('punchBtn');
+  if (punchedIn) {
+    btn.textContent = 'Punch Out';
+    btn.className = 'punch-btn out';
+  } else {
+    btn.textContent = 'Punch In';
+    btn.className = 'punch-btn in';
+  }
+}
+
+function punch() {
+  if (!workerName) { showToast('Set your name first'); editName(); return; }
+  const btn = document.getElementById('punchBtn');
+  btn.disabled = true;
+  btn.textContent = 'Getting location…';
+
+  if (!navigator.geolocation) {
+    submitPunch(null, null);
+    return;
+  }
+  navigator.geolocation.getCurrentPosition(
+    pos => submitPunch(pos.coords.latitude, pos.coords.longitude),
+    () => submitPunch(null, null),
+    { timeout: 10000, enableHighAccuracy: true }
+  );
+}
+
+function submitPunch(lat, lng) {
+  const type = punchedIn ? 'OUT' : 'IN';
+  const now = new Date();
+  const timeStr = now.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true });
+  const dateStr = now.toLocaleDateString('en-IN', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  const locStr = lat ? `${lat.toFixed(5)}, ${lng.toFixed(5)}` : 'unavailable';
+  const mapsLink = lat ? `https://maps.google.com/?q=${lat},${lng}` : '';
+
+  const entry = { type, time: timeStr, date: dateStr, lat, lng, loc: locStr };
+  todayLog.push(entry);
+  localStorage.setItem('todayLog', JSON.stringify(todayLog));
+
+  punchedIn = !punchedIn;
+  updateBtn();
+  renderLog();
+
+  const lastEl = document.getElementById('lastAction');
+  lastEl.textContent = `${type === 'IN' ? 'Punched in' : 'Punched out'} at ${timeStr}`;
+  lastEl.className = 'status-value ' + (type === 'IN' ? 'green' : 'red');
+
+  sendToSheet({ name: workerName, type, date: dateStr, time: timeStr, lat: lat || '', lng: lng || '', maps: mapsLink });
+
+  showToast(type === 'IN' ? 'Punched in ✓' : 'Punched out ✓');
+  document.getElementById('punchBtn').disabled = false;
+}
+
+function renderLog() {
+  const list = document.getElementById('logList');
+  if (todayLog.length === 0) {
+    list.innerHTML = '<div class="empty-log">No entries yet</div>';
+    return;
+  }
+  list.innerHTML = todayLog.slice().reverse().map(e => `
+    <div class="log-entry">
+      <div>
+        <div class="log-type ${e.type === 'IN' ? 'in' : 'out'}">${e.type === 'IN' ? 'Punch In' : 'Punch Out'}</div>
+        <div class="log-loc">${e.loc}</div>
+      </div>
+      <div class="log-time">${e.time}</div>
+    </div>
+  `).join('');
+}
+
+function sendToSheet(data) {
+  if (SHEET_URL === 'YOUR_GOOGLE_APPS_SCRIPT_URL_HERE') return;
+  fetch(SHEET_URL, {
+    method: 'POST',
+    mode: 'no-cors',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data)
+  }).catch(() => {});
+}
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2500);
+}
+
+init();
+</script>
+</body>
+</html>
