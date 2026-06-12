@@ -272,8 +272,9 @@ function submitPunch(lat, lng) {
   const now = new Date();
   const timeStr = now.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true });
   const dateStr = now.toLocaleDateString('en-IN', { day: '2-digit', month: '2-digit', year: 'numeric' });
-  const locStr = lat ? `${lat.toFixed(5)}, ${lng.toFixed(5)}` : 'unavailable';
-  const mapsLink = lat ? `https://maps.google.com/?q=${lat},${lng}` : '';
+  const hasLocation = lat !== null && lng !== null && lat !== 0 && lng !== 0;
+  const locStr = hasLocation ? `${lat.toFixed(5)}, ${lng.toFixed(5)}` : 'unavailable';
+  const mapsLink = hasLocation ? `https://maps.google.com/?q=${lat},${lng}` : '';
 
   const entry = { type, time: timeStr, date: dateStr, lat, lng, loc: locStr };
   todayLog.push(entry);
@@ -312,13 +313,50 @@ function renderLog() {
 
 function sendToSheet(data) {
   if (SHEET_URL === 'YOUR_GOOGLE_APPS_SCRIPT_URL_HERE') return;
+  queueAndSync(data);
+}
+
+function queueAndSync(data) {
+  // Add to pending queue in localStorage
+  const pending = JSON.parse(localStorage.getItem('pendingPunches') || '[]');
+  if (data) {
+    pending.push(data);
+    localStorage.setItem('pendingPunches', JSON.stringify(pending));
+  }
+  syncPending();
+}
+
+function syncPending() {
+  const pending = JSON.parse(localStorage.getItem('pendingPunches') || '[]');
+  if (pending.length === 0) return;
+
+  // Try to send oldest entry first
+  const entry = pending[0];
   fetch(SHEET_URL, {
     method: 'POST',
     mode: 'no-cors',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(data)
-  }).catch(() => {});
+    body: JSON.stringify(entry)
+  }).then(() => {
+    // Success — remove from queue and try next
+    const updated = JSON.parse(localStorage.getItem('pendingPunches') || '[]');
+    updated.shift();
+    localStorage.setItem('pendingPunches', JSON.stringify(updated));
+    if (updated.length > 0) syncPending();
+    else showToast('Synced ✓');
+  }).catch(() => {
+    // Failed — will retry when online
+  });
 }
+
+// Retry whenever connection returns
+window.addEventListener('online', () => {
+  const pending = JSON.parse(localStorage.getItem('pendingPunches') || '[]');
+  if (pending.length > 0) {
+    showToast(`Syncing ${pending.length} pending record${pending.length > 1 ? 's' : ''}…`);
+    syncPending();
+  }
+});
 
 function showToast(msg) {
   const t = document.getElementById('toast');
