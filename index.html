@@ -257,24 +257,59 @@ function punch() {
   if (!workerName) { showToast('Set your name first'); editName(); return; }
   if (isPunching) return;
   isPunching = true;
+
+  // Capture timestamp immediately at tap
+  const punchTime = new Date();
+
   const btn = document.getElementById('punchBtn');
   btn.disabled = true;
   btn.textContent = 'Getting location…';
 
   if (!navigator.geolocation) {
-    submitPunch(null, null);
+    submitPunch(null, null, punchTime);
     return;
   }
+
+  let locationResolved = false;
+
+  // Guaranteed fallback if browser never fires success/error
+  const fallbackTimer = setTimeout(() => {
+    if (!locationResolved) {
+      locationResolved = true;
+      isPunching = false;
+      const btn = document.getElementById('punchBtn');
+      btn.disabled = false;
+      updateBtn();
+      showToast('Enable location and try again');
+    }
+  }, 8000);
+
   navigator.geolocation.getCurrentPosition(
-    pos => submitPunch(pos.coords.latitude, pos.coords.longitude),
-    () => submitPunch(null, null),
-    { timeout: 10000, enableHighAccuracy: true }
+    pos => {
+      if (!locationResolved) {
+        locationResolved = true;
+        clearTimeout(fallbackTimer);
+        submitPunch(pos.coords.latitude, pos.coords.longitude, punchTime);
+      }
+    },
+    err => {
+      if (!locationResolved) {
+        locationResolved = true;
+        clearTimeout(fallbackTimer);
+        isPunching = false;
+        const btn = document.getElementById('punchBtn');
+        btn.disabled = false;
+        updateBtn();
+        showToast('Enable location and try again');
+      }
+    },
+    { timeout: 7000, enableHighAccuracy: true }
   );
 }
 
-function submitPunch(lat, lng) {
+function submitPunch(lat, lng, punchTime) {
   const type = punchedIn ? 'OUT' : 'IN';
-  const now = new Date();
+  const now = punchTime || new Date();
   const timeStr = now.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true });
   const dateStr = now.toLocaleDateString('en-IN', { day: '2-digit', month: '2-digit', year: 'numeric' });
   const hasLocation = lat !== null && lng !== null && lat !== 0 && lng !== 0;
